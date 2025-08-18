@@ -43,6 +43,7 @@ pub fn build(b: *std.Build) !void {
         .target = target,
         .optimize = optimize,
     });
+
     switch (target.result.os.tag) {
         .linux => clang_module.linkSystemLibrary("clang-19", .{}), // Ubuntu
         .macos => {
@@ -80,11 +81,14 @@ pub fn build(b: *std.Build) !void {
 }
 
 fn buildExample(b: *std.Build, i: BuildInfo) void {
-    const exe = b.addExecutable(.{
-        .name = i.filename(),
+    const exe_mod = b.addModule(i.filename(), .{
         .root_source_file = b.path(i.filepath),
         .target = i.target,
         .optimize = i.optimize,
+    });
+    const exe = b.addExecutable(.{
+        .name = i.filename(),
+        .root_module = exe_mod,
     });
     exe.root_module.addImport("llvm", b.modules.get("llvm").?);
 
@@ -118,20 +122,22 @@ fn buildTests(b: *std.Build, target: std.Build.ResolvedTarget) void {
         .path = b.dependency("test_runner", .{}).path("test_runner.zig"),
         .mode = .simple,
     };
-    const llvm_tests = b.addTest(.{
+
+    const llvm_tests_mod = b.addModule("llvm-tests", .{
         .root_source_file = b.path("src/llvm-bindings.zig"),
         .target = target,
         .optimize = .Debug,
-        .name = "llvm-tests",
-        .test_runner = custom_test_runner,
     });
-    const clang_tests = b.addTest(.{
+
+    const llvm_tests = b.addTest(.{ .name = "llvm-tests", .test_runner = custom_test_runner, .root_module = llvm_tests_mod });
+
+    const clang_tests_mod = b.addModule("clang-tests", .{
         .root_source_file = b.path("src/clang.zig"),
         .target = target,
         .optimize = .Debug,
-        .name = "clang-tests",
-        .test_runner = custom_test_runner,
     });
+
+    const clang_tests = b.addTest(.{ .name = "clang-tests", .test_runner = custom_test_runner, .root_module = clang_tests_mod });
     llvm_tests.root_module.addImport("llvm", b.modules.get("llvm").?);
     clang_tests.root_module.addImport("clang", b.modules.get("clang").?);
 
